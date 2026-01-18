@@ -1,0 +1,1159 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>饒舌專用節拍器 v0.3.2 (Complete)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 自定義樣式 - Classic Slate & Amber Theme */
+        body {
+            font-family: 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            touch-action: manipulation;
+            background-color: #1e2028; /* Dark Slate */
+            color: #94a3b8; /* Slate 400 */
+        }
+        
+        h1, .counter-text {
+            font-family: 'Segoe UI', sans-serif;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* 範圍滑塊樣式 */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #f59e0b; /* Amber 500 */
+            cursor: pointer;
+            margin-top: -8px;
+            box-shadow: 0 0 10px rgba(245, 158, 11, 0.5);
+            border: 2px solid #fff;
+        }
+        
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #334155;
+            border-radius: 2px;
+        }
+        
+        input[type=range]:disabled::-webkit-slider-thumb {
+            background: #475569;
+            box-shadow: none;
+            border-color: #64748b;
+            cursor: not-allowed;
+        }
+
+        /* 按鈕基礎 */
+        .btn-base {
+            background-color: #2d313e;
+            border: 1px solid #3f4454;
+            color: #94a3b8;
+            transition: all 0.2s;
+            border-radius: 0.5rem;
+        }
+        .btn-base:hover {
+            border-color: #f59e0b;
+            color: #f1f5f9;
+        }
+        .btn-base:active {
+            transform: scale(0.98);
+        }
+
+        /* 激活狀態 - Amber */
+        .active-amber {
+            background-color: #f59e0b !important;
+            color: #1e2028 !important;
+            border-color: #f59e0b !important;
+            font-weight: bold;
+            box-shadow: 0 0 15px rgba(245, 158, 11, 0.3);
+        }
+
+        /* 風格模式激活顏色 */
+        .active-preset[data-type="backbeat"] { background-color: #3b82f6 !important; color: white !important; border-color: #3b82f6 !important; }
+        .active-preset[data-type="trap"] { background-color: #a855f7 !important; color: white !important; border-color: #a855f7 !important; }
+        .active-preset[data-type="reggae"] { background-color: #eab308 !important; color: black !important; border-color: #eab308 !important; }
+        
+        /* 底部編輯器方塊樣式 */
+        .seq-step {
+            transition: all 0.1s; cursor: pointer; border-radius: 3px; flex-shrink: 0;
+            background-color: #2d313e;
+            border: 1px solid transparent;
+        }
+        .seq-step:hover { transform: scale(1.1); filter: brightness(1.2); }
+        
+        .seq-step-2 { background-color: #ef4444; } /* Kick */
+        .seq-step-3 { background-color: #3b82f6; } /* Snare */
+        .seq-step-1 { background-color: #f59e0b; } /* Hat */
+        .seq-step-0 { background-color: #1e2028; border-color: #334155; } /* Mute */
+        
+        .seq-step.playing { 
+            border-color: #fff; 
+            filter: brightness(1.5); 
+            transform: scale(1.15); 
+            z-index: 10; 
+            box-shadow: 0 0 10px rgba(255,255,255,0.5);
+        }
+
+        /* 頂部時間軸 */
+        .timeline-bar-step {
+            transition: background-color 0.05s, opacity 0.05s, transform 0.1s;
+            opacity: 0.2; 
+            background-color: #64748b;
+            border-radius: 4px;
+        }
+        .timeline-bar-step.active {
+            opacity: 1;
+            background-color: #f59e0b !important;
+            box-shadow: 0 0 20px #f59e0b, 0 0 40px rgba(245, 158, 11, 0.5);
+            transform: scaleY(1.1) scaleX(1.05);
+            z-index: 20;
+        }
+        .beat-container-lock {
+            border-bottom: 3px solid #3b82f6; 
+            background-color: rgba(59, 130, 246, 0.05);
+        }
+
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        
+        /* Toggle Switch */
+        .toggle-checkbox:checked { right: 0; border-color: #f59e0b; }
+        .toggle-checkbox:checked + .toggle-label { background-color: #f59e0b; }
+        
+        /* Modal & Stats */
+        .modal-overlay {
+            background-color: rgba(15, 23, 42, 0.95);
+            backdrop-filter: blur(4px);
+        }
+        .stat-bar-fill { height: 100%; border-radius: 9999px; transition: width 1s ease-out; }
+        
+        /* Streak Animation */
+        @keyframes fire-pulse {
+            0% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(245, 158, 11, 0)); }
+            50% { transform: scale(1.1); filter: drop-shadow(0 0 5px rgba(245, 158, 11, 0.5)); }
+            100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(245, 158, 11, 0)); }
+        }
+        .streak-fire { animation: fire-pulse 2s infinite ease-in-out; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+
+    <!-- Top Status Bar -->
+    <div class="fixed top-0 left-0 w-full p-4 flex justify-between items-center z-20 border-b border-slate-700/50 bg-[#1e2028]/90 backdrop-blur">
+        <div class="flex flex-col">
+            <div class="text-xs font-bold uppercase tracking-widest text-slate-400">RAPPER'S METRONOME V0.3.2</div>
+        </div>
+        
+        <div class="flex items-center gap-4">
+            <!-- LOG Button -->
+            <button id="stats-btn" class="flex items-center gap-1.5 text-slate-400 hover:text-amber-500 transition group relative">
+                <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z"/><path fill="none" d="M0 0h24v24H0z"/></svg>
+                <span class="text-[10px] font-bold uppercase tracking-widest group-hover:underline">記錄 (LOG)</span>
+                <!-- Mini Streak Dot (Hidden by default) -->
+                <span id="mini-streak-badge" class="hidden absolute -top-1 -right-1 w-2 h-2 bg-red-500 rounded-full animate-ping"></span>
+            </button>
+
+            <!-- Counters -->
+            <div class="flex items-end gap-1.5 pl-4 border-l border-slate-600">
+                <span class="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1">BAR</span>
+                <span id="bar-counter" class="text-3xl font-black text-amber-500 counter-text leading-none">1</span>
+                <span class="text-lg font-bold text-slate-600 counter-text leading-none">.</span>
+                <span id="beat-counter" class="text-lg font-bold text-slate-400 counter-text leading-none">1</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Stats Modal (Data Dashboard) -->
+    <div id="stats-modal" class="fixed inset-0 z-50 flex items-center justify-center modal-overlay hidden opacity-0 transition-opacity duration-300">
+        <div class="bg-[#1e2028] border border-slate-600 w-full max-w-lg m-4 rounded-2xl shadow-2xl flex flex-col max-h-[85vh] transform scale-95 transition-transform duration-300" id="stats-panel">
+            
+            <!-- Modal Header -->
+            <div class="p-5 border-b border-slate-700 flex justify-between items-center bg-slate-800/50 rounded-t-2xl">
+                <div>
+                    <h2 class="text-lg font-bold text-white tracking-wide">練習生涯記錄 (Career)</h2>
+                    <p class="text-[10px] text-slate-400 uppercase tracking-widest">Training Evolution</p>
+                </div>
+                <button id="close-stats" class="text-slate-400 hover:text-white transition bg-slate-700 p-2 rounded-full">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <!-- Modal Content -->
+            <div class="p-6 overflow-y-auto space-y-6" id="stats-content">
+                <!-- Content injected via JS -->
+                <div class="flex justify-center py-10"><span class="loading loading-spinner text-amber-500">Loading...</span></div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="p-4 border-t border-slate-700 bg-slate-800/30 rounded-b-2xl flex justify-between items-center">
+                <button onclick="exportData()" class="flex items-center gap-1 text-[10px] text-amber-500 hover:text-amber-300 font-bold uppercase tracking-wider px-3 py-1 rounded hover:bg-amber-900/20 transition">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    EXPORT DATA
+                </button>
+                <button onclick="resetStats()" class="text-[10px] text-red-400 hover:text-red-200 font-bold uppercase tracking-wider px-3 py-1 rounded hover:bg-red-900/20 transition">RESET ALL</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="w-full max-w-md bg-[#2d313e]/40 rounded-3xl border border-slate-700 p-6 mt-16 relative shadow-2xl">
+        
+        <!-- Section: Visual Timeline -->
+        <div class="mb-6">
+            <div class="flex justify-between mb-1 px-1">
+                <span class="text-[10px] text-slate-500 font-bold tracking-widest uppercase">VISUAL TIMELINE</span>
+            </div>
+            <!-- Height h-28 for visual focus -->
+            <div id="timeline-container" class="w-full h-28 bg-[#1e2028] rounded-lg border border-slate-600/50 flex items-stretch px-1 gap-1 relative overflow-hidden shadow-inner">
+                <!-- JS Generated -->
+            </div>
+        </div>
+
+        <!-- Section: BPM -->
+        <div class="flex items-center justify-between mb-2 px-2">
+            <button onclick="changeBpm(-1)" class="w-10 h-10 rounded-full bg-[#2d313e] border border-slate-600 text-slate-300 hover:text-white hover:border-amber-500 transition flex items-center justify-center text-xl font-bold shadow">-</button>
+            <div class="text-center">
+                <!-- text-4xl -->
+                <div id="bpm-display" class="text-4xl font-black text-white font-mono tracking-tighter">90</div>
+                <div class="text-[10px] text-slate-500 font-bold tracking-[0.2em] uppercase mt-1">BPM</div>
+            </div>
+            <button onclick="changeBpm(1)" class="w-10 h-10 rounded-full bg-[#2d313e] border border-slate-600 text-slate-300 hover:text-white hover:border-amber-500 transition flex items-center justify-center text-xl font-bold shadow">+</button>
+        </div>
+        <div class="px-2 mb-6">
+             <input type="range" id="bpm-slider" min="40" max="200" value="90" class="w-full">
+        </div>
+
+        <!-- Section: Swing -->
+        <div class="bg-[#1e2028] rounded-lg p-3 border border-slate-700/50 mb-6">
+            <div class="flex justify-between items-center mb-2">
+                <label class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">SWING</label>
+                <span id="swing-display" class="text-[10px] text-amber-500 font-mono font-bold">0%</span>
+            </div>
+            <input type="range" id="swing-slider" min="0" max="60" value="0" class="w-full h-1 accent-amber-500">
+        </div>
+
+        <!-- Section: Settings -->
+        <div class="space-y-4">
+            
+            <!-- Subdivision & Ghost Mode -->
+            <div>
+                <div class="flex items-center justify-between mb-2 px-1">
+                     <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider">NOTE</span>
+                     
+                     <div class="flex items-center gap-2">
+                        <label for="random-mute-toggle" class="text-[10px] font-bold text-slate-500 uppercase cursor-pointer hover:text-amber-500 transition-colors select-none tracking-wider">GHOST MODE</label>
+                        <label for="random-mute-toggle" class="relative flex items-center cursor-pointer">
+                           <input type="checkbox" id="random-mute-toggle" class="sr-only peer">
+                           <div class="w-8 h-4 bg-slate-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-300 after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-amber-500 peer-checked:after:bg-white"></div>
+                        </label>
+                     </div>
+                </div>
+                <div class="grid grid-cols-4 gap-2">
+                    <button class="btn-base subdivision-btn active p-2 flex flex-col items-center justify-center gap-1" data-val="1">
+                        <span class="text-lg leading-none">♩</span><span class="text-[9px]">1/4</span>
+                    </button>
+                    <button class="btn-base subdivision-btn p-2 flex flex-col items-center justify-center gap-1" data-val="2">
+                        <span class="text-lg leading-none">♫</span><span class="text-[9px]">1/8</span>
+                    </button>
+                    <button class="btn-base subdivision-btn p-2 flex flex-col items-center justify-center gap-1" data-val="4">
+                        <span class="text-lg leading-none">♬</span><span class="text-[9px]">1/16</span>
+                    </button>
+                    <button class="subdivision-btn btn-base p-2 flex flex-col items-center justify-center gap-1" data-val="3">
+                        <svg class="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M5 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z" /><path d="M5 18V8h7v10" /><path d="M12 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z" /><path d="M12 18V8h7v10" /><path d="M19 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z" /><path d="M5 8h14v2h-14z" /><text x="12" y="6" font-family="sans-serif" font-weight="bold" font-size="8" text-anchor="middle" fill="currentColor">3</text></svg>
+                        <span class="text-[9px]">Triplet</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="h-px bg-slate-700/50 w-full my-2"></div>
+
+            <!-- Style Presets -->
+            <div>
+                <div class="flex items-center justify-between mb-2 px-1">
+                     <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider">STYLE</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="togglePreset('standard')" data-type="standard" class="btn-base preset-btn py-3 px-1 flex flex-col items-center gap-1">
+                        <div class="flex gap-1"><span class="w-1.5 h-1.5 rounded-full bg-red-500"></span></div>
+                        <span class="text-[10px]">Standard 標準</span>
+                    </button>
+                    <button onclick="togglePreset('backbeat')" data-type="backbeat" class="btn-base preset-btn py-3 px-1 flex flex-col items-center gap-1">
+                        <div class="flex gap-1"><span class="w-1.5 h-1.5 rounded-full bg-red-500"></span><span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span></div>
+                        <span class="text-[10px]">Boom Bap</span>
+                    </button>
+                    <button onclick="togglePreset('trap')" data-type="trap" class="btn-base preset-btn py-3 px-1 flex flex-col items-center gap-1">
+                        <div class="flex gap-1"><span class="w-1.5 h-1.5 rounded-full bg-red-500"></span><span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span></div>
+                        <span class="text-[10px]">Trap</span>
+                    </button>
+                    <button onclick="togglePreset('reggae')" data-type="reggae" class="btn-base preset-btn py-3 px-1 flex flex-col items-center gap-1">
+                        <div class="flex gap-1"><span class="w-1.5 h-1.5 rounded-full bg-yellow-400"></span></div>
+                        <span class="text-[10px]">Reggae</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Pattern Editor -->
+            <div class="bg-[#1e2028] rounded-lg p-3 border border-slate-700/50 flex flex-col gap-3">
+                <div>
+                    <div class="flex justify-between items-center mb-2 px-1">
+                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">PATTERN</span>
+                        <div class="flex gap-2 text-[9px] text-slate-500 font-mono">
+                            <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-red-500"></span>Kick</span>
+                            <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>Snare</span>
+                        </div>
+                    </div>
+                    <div id="beat-grid-container" class="scrollbar-hide flex flex-nowrap overflow-x-auto justify-start md:justify-center items-center gap-x-3 p-2 min-h-[50px] bg-[#2d313e] rounded-lg border border-slate-600/30">
+                        <!-- JS Generated -->
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between border-t border-slate-700/30 pt-3 mt-1">
+                     <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider">BAR LENGTH</span>
+                     <div class="flex items-center space-x-2 bg-[#2d313e] rounded-lg p-1 border border-slate-600/50">
+                        <button onclick="changeBeatsPerBar(-1)" class="w-6 h-6 rounded bg-slate-700 text-slate-300 hover:text-white font-bold text-sm transition">-</button>
+                        <span id="beats-per-bar-display" class="text-sm font-bold w-6 text-center text-amber-500 font-mono">4</span>
+                        <button onclick="changeBeatsPerBar(1)" class="w-6 h-6 rounded bg-slate-700 text-slate-300 hover:text-white font-bold text-sm transition">+</button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Play Button -->
+        <div class="py-6 w-full">
+            <button id="play-btn" class="w-full py-4 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] transition shadow-lg shadow-amber-500/30 text-[#0f172a] font-black text-xl uppercase tracking-widest flex items-center justify-center gap-3">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                START
+            </button>
+        </div>
+
+    </div>
+
+    <script>
+        // --- Data Variables ---
+        let audioContext = null;
+        let noiseBuffer = null; 
+        let isPlaying = false;
+        let bpm = 90;
+        let beatsPerBar = 4;
+        let subdivision = 1; 
+        let gridStepsPerBeat = 1; 
+        let beatAccents = []; 
+        let currentPreset = 'flat'; 
+        let swingAmount = 0; 
+        let isRandomMuteEnabled = false; 
+        let randomMuteProbability = 0.3; 
+
+        // --- Practice Record System Data ---
+        let trainingData = JSON.parse(localStorage.getItem('rapperMetronomeStatsV5')) || {
+            totals: { standard: {}, backbeat: {}, trap: {}, reggae: {}, custom: {}, flat: {} },
+            sessions: [], // History
+            records: {},  // Max BPM
+            streak: { current: 0, lastDate: null, max: 0 },
+            settings: { dailyGoal: 900 } // 15 mins (900s) default
+        };
+
+        let lookahead = 25.0; 
+        let scheduleAheadTime = 0.1; 
+        let nextNoteTime = 0.0; 
+        let currentGridStep = 0; 
+        let currentBar = 1;
+        let timerID = null;
+        let statsInterval = null; 
+        let sessionStartTime = null;
+        
+        // --- DOM Elements ---
+        const playBtn = document.getElementById('play-btn');
+        const bpmDisplay = document.getElementById('bpm-display');
+        const bpmSlider = document.getElementById('bpm-slider');
+        const timelineContainer = document.getElementById('timeline-container'); 
+        const beatsDisplay = document.getElementById('beats-per-bar-display');
+        const subBtns = document.querySelectorAll('.subdivision-btn');
+        const beatGridContainer = document.getElementById('beat-grid-container');
+        const swingSlider = document.getElementById('swing-slider');
+        const swingDisplay = document.getElementById('swing-display');
+        const barCounterDisplay = document.getElementById('bar-counter');
+        const beatCounterDisplay = document.getElementById('beat-counter');
+        const randomMuteToggle = document.getElementById('random-mute-toggle');
+        // Stats Elements
+        const statsBtn = document.getElementById('stats-btn');
+        const statsModal = document.getElementById('stats-modal');
+        const statsPanel = document.getElementById('stats-panel');
+        const closeStatsBtn = document.getElementById('close-stats');
+        const statsContent = document.getElementById('stats-content');
+        const miniStreakBadge = document.getElementById('mini-streak-badge');
+
+        // --- Init ---
+        gridStepsPerBeat = 1; 
+        initAccents();
+        renderSequencer();
+        renderTimeline(); 
+        updatePresetButtonsUI();
+        checkStreak();
+
+        function initAccents() {
+            const totalSteps = beatsPerBar * gridStepsPerBeat;
+            beatAccents = new Array(totalSteps).fill(1);
+        }
+
+        // --- Stats Tracking Logic ---
+        function startSession() {
+            sessionStartTime = new Date();
+            startStatsTracking();
+        }
+
+        function endSession() {
+            if (!sessionStartTime) return;
+            const endTime = new Date();
+            const duration = Math.round((endTime - sessionStartTime) / 1000); 
+            if (duration < 5) return;
+
+            const styleKey = currentPreset;
+            const bpmValue = parseInt(bpm);
+
+            // Add session to History
+            trainingData.sessions.unshift({
+                date: endTime.toISOString(),
+                style: styleKey,
+                bpm: bpmValue,
+                duration: duration
+            });
+            if (trainingData.sessions.length > 100) trainingData.sessions.pop();
+
+            // Update Personal Best
+            if (duration > 30) {
+                const currentMax = trainingData.records[styleKey] || 0;
+                if (bpmValue > currentMax) {
+                    trainingData.records[styleKey] = bpmValue;
+                }
+            }
+            
+            updateStreak(endTime); 
+            saveData();
+        }
+
+        // FIX: Re-implement per-second bucket tracking
+        function startStatsTracking() {
+            if (statsInterval) clearInterval(statsInterval);
+            statsInterval = setInterval(() => {
+                if (isPlaying) {
+                    const styleKey = currentPreset;
+                    // Group by 5 BPM (e.g., 90, 95, 100...)
+                    const bucket = Math.floor(bpm / 5) * 5;
+                    
+                    if (!trainingData.totals[styleKey]) trainingData.totals[styleKey] = {};
+                    if (!trainingData.totals[styleKey][bucket]) trainingData.totals[styleKey][bucket] = 0;
+                    
+                    trainingData.totals[styleKey][bucket]++; // Increment seconds for this specific bucket
+                }
+            }, 1000);
+        }
+
+        function stopStatsTracking() {
+            if (statsInterval) clearInterval(statsInterval);
+            // Save data on stop to ensure totals are persisted even if page reloads
+            saveData();
+        }
+
+        // Auto Save on Close
+        window.addEventListener('beforeunload', () => {
+            if(isPlaying) {
+                stopStatsTracking();
+                endSession();
+            }
+        });
+
+        function updateStreak(date) {
+            const todayStr = date.toDateString();
+            const lastDateStr = trainingData.streak.lastDate ? new Date(trainingData.streak.lastDate).toDateString() : null;
+            
+            if (lastDateStr === todayStr) return;
+
+            const yesterday = new Date(date);
+            yesterday.setDate(yesterday.getDate() - 1);
+            const yesterdayStr = yesterday.toDateString();
+
+            if (lastDateStr === yesterdayStr) {
+                trainingData.streak.current++;
+            } else if (lastDateStr !== todayStr) {
+                trainingData.streak.current = 1;
+            }
+            
+            if (trainingData.streak.current > trainingData.streak.max) {
+                trainingData.streak.max = trainingData.streak.current;
+            }
+            
+            trainingData.streak.lastDate = date.toISOString();
+        }
+
+        function checkStreak() {
+            if (trainingData.streak.current > 0) {
+                const today = new Date();
+                today.setHours(0,0,0,0);
+                const lastDate = trainingData.streak.lastDate ? new Date(trainingData.streak.lastDate) : new Date(0);
+                lastDate.setHours(0,0,0,0);
+                
+                const diffTime = Math.abs(today - lastDate);
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
+                
+                if (diffDays > 1) {
+                    trainingData.streak.current = 0; 
+                    saveData();
+                } else if (diffDays <= 1 && trainingData.streak.current > 0) {
+                    if(miniStreakBadge) miniStreakBadge.classList.remove('hidden');
+                }
+            }
+        }
+
+        function saveData() {
+            localStorage.setItem('rapperMetronomeStatsV5', JSON.stringify(trainingData));
+        }
+
+        function exportData() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(trainingData));
+            const downloadAnchorNode = document.createElement('a');
+            downloadAnchorNode.setAttribute("href", dataStr);
+            downloadAnchorNode.setAttribute("download", "rapper_metronome_data_" + new Date().toISOString().slice(0,10) + ".json");
+            document.body.appendChild(downloadAnchorNode);
+            downloadAnchorNode.click();
+            downloadAnchorNode.remove();
+        }
+
+        function resetStats() {
+            if (confirm('Delete all practice history?')) {
+                trainingData = {
+                    totals: { standard: {}, backbeat: {}, trap: {}, reggae: {}, custom: {}, flat: {} },
+                    sessions: [],
+                    records: {},
+                    streak: { current: 0, lastDate: null, max: 0 },
+                    settings: { dailyGoal: 900 }
+                };
+                saveData();
+                renderDashboard();
+            }
+        }
+
+        // --- Dashboard Rendering ---
+        function formatTime(seconds) {
+            const h = Math.floor(seconds / 3600);
+            const m = Math.floor((seconds % 3600) / 60);
+            const s = seconds % 60;
+            if (h > 0) return `${h}h ${m}m`;
+            if (m > 0) return `${m}m ${s}s`;
+            return `${s}s`;
+        }
+
+        function getStyleName(key) {
+            const names = { 'standard': 'Standard', 'backbeat': 'Boom Bap', 'trap': 'Trap', 'reggae': 'Reggae', 'flat': 'Basic', 'custom': 'Custom' };
+            return names[key] || key;
+        }
+
+        function renderDashboard() {
+            let html = '';
+
+            let todaySeconds = 0;
+            const todayDate = new Date().toDateString();
+            trainingData.sessions.forEach(sess => {
+                if (new Date(sess.date).toDateString() === todayDate) {
+                    todaySeconds += sess.duration;
+                }
+            });
+            // Add current session time if playing? (Advanced, skipping for now)
+            
+            const goalPercent = Math.min(100, Math.round((todaySeconds / trainingData.settings.dailyGoal) * 100));
+            const goalColor = goalPercent >= 100 ? 'bg-green-500' : 'bg-amber-500';
+            const goalTextColor = goalPercent >= 100 ? 'text-green-500' : 'text-amber-500';
+
+            // Streak & Goal
+            html += `
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <div class="bg-slate-800 rounded-xl p-4 border border-slate-700 flex flex-col justify-between relative overflow-hidden">
+                         <div class="text-[10px] text-slate-400 uppercase tracking-widest mb-1">Current Streak</div>
+                         <div class="flex items-end gap-2">
+                             <div class="text-3xl font-black text-white ${trainingData.streak.current > 0 ? 'text-orange-500 streak-fire' : ''}">${trainingData.streak.current}</div>
+                             <div class="text-xs text-slate-500 mb-1 font-bold">DAYS</div>
+                         </div>
+                         <div class="text-[9px] text-slate-600 mt-2">Best: ${trainingData.streak.max} Days</div>
+                    </div>
+                    
+                    <div class="bg-slate-800 rounded-xl p-4 border border-slate-700 flex flex-col justify-between">
+                         <div class="text-[10px] text-slate-400 uppercase tracking-widest mb-1">Today's Goal</div>
+                         <div class="text-xl font-bold text-white font-mono">${Math.round(todaySeconds/60)} / ${Math.round(trainingData.settings.dailyGoal/60)} <span class="text-xs text-slate-500">MIN</span></div>
+                         <div class="w-full bg-slate-700 rounded-full h-1.5 mt-3">
+                             <div class="${goalColor} h-1.5 rounded-full transition-all duration-500" style="width: ${goalPercent}%"></div>
+                         </div>
+                         <div class="text-[9px] ${goalTextColor} mt-1 text-right">${goalPercent}% Done</div>
+                    </div>
+                </div>
+            `;
+
+            // Style/BPM Breakdown
+            let hasData = false;
+            const styleColors = {
+                'standard': 'bg-red-500', 'backbeat': 'bg-blue-500', 'trap': 'bg-purple-500', 'reggae': 'bg-yellow-500', 'flat': 'bg-slate-500', 'custom': 'bg-slate-400'
+            };
+
+            for (const [key, buckets] of Object.entries(trainingData.totals)) {
+                let totalStyleTime = 0;
+                const sortedBuckets = Object.keys(buckets).map(Number).sort((a,b) => a - b);
+                sortedBuckets.forEach(b => totalStyleTime += buckets[b]);
+
+                if (totalStyleTime > 0) {
+                    hasData = true;
+                    const color = styleColors[key] || 'bg-slate-500';
+                    
+                    html += `<div class="bg-slate-800 rounded-lg p-4 border border-slate-700 mb-4">
+                        <div class="flex justify-between items-center mb-3">
+                            <div class="flex items-center gap-2">
+                                <div class="w-2 h-2 rounded-full ${color}"></div>
+                                <span class="font-bold text-slate-200 text-sm">${getStyleName(key)}</span>
+                            </div>
+                            <span class="text-xs text-amber-500 font-mono">Total: ${formatTime(totalStyleTime)}</span>
+                        </div>
+                        <div class="space-y-2">`;
+
+                    const maxTimeInBucket = Math.max(...Object.values(buckets));
+
+                    sortedBuckets.forEach(bucket => {
+                        if (buckets[bucket] > 0) {
+                            const time = buckets[bucket];
+                            const percentage = (time / maxTimeInBucket) * 100;
+                            html += `
+                                <div class="flex items-center text-xs gap-3">
+                                    <div class="w-12 text-right text-slate-400 font-mono shrink-0">${bucket}-${bucket+4}</div>
+                                    <div class="flex-1 bg-slate-700/50 rounded-full h-2 overflow-hidden">
+                                        <div class="stat-bar-fill ${color}" style="width: ${percentage}%"></div>
+                                    </div>
+                                    <div class="w-12 text-left text-slate-300 font-mono shrink-0">${formatTime(time)}</div>
+                                </div>
+                            `;
+                        }
+                    });
+                    html += `</div></div>`;
+                }
+            }
+            
+            // Recent History
+            if (trainingData.sessions.length > 0) {
+                html += `<div class="text-[10px] text-slate-400 uppercase tracking-widest mb-2 mt-6">Recent Sessions</div>`;
+                html += `<div class="space-y-2">`;
+                trainingData.sessions.slice(0, 5).forEach(sess => {
+                    const date = new Date(sess.date);
+                    const dateStr = `${date.getMonth()+1}/${date.getDate()} ${date.getHours()}:${String(date.getMinutes()).padStart(2,'0')}`;
+                    html += `
+                        <div class="flex justify-between items-center bg-slate-800/40 p-3 rounded border border-slate-700/30">
+                            <div class="flex flex-col">
+                                <span class="text-xs font-bold text-slate-200">${getStyleName(sess.style)} <span class="text-slate-500 font-normal">@ ${sess.bpm} BPM</span></span>
+                                <span class="text-[9px] text-slate-500">${dateStr}</span>
+                            </div>
+                            <span class="text-xs font-mono text-cyan-400">${formatTime(sess.duration)}</span>
+                        </div>
+                    `;
+                });
+                html += `</div>`;
+            }
+
+            if (!hasData && trainingData.sessions.length === 0) {
+                html += `
+                    <div class="flex flex-col items-center justify-center py-10 text-slate-500 gap-2">
+                        <svg class="w-10 h-10 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                        <p class="text-xs">尚無訓練記錄，開始練習吧！</p>
+                    </div>
+                `;
+            }
+            
+            statsContent.innerHTML = html;
+        }
+
+        // Modal UX
+        function toggleModal(show) {
+            if (show) {
+                renderDashboard();
+                statsModal.classList.remove('hidden');
+                setTimeout(() => {
+                    statsModal.classList.remove('opacity-0');
+                    statsPanel.classList.remove('scale-95');
+                    statsPanel.classList.add('scale-100');
+                }, 10);
+            } else {
+                statsModal.classList.add('opacity-0');
+                statsPanel.classList.remove('scale-100');
+                statsPanel.classList.add('scale-95');
+                setTimeout(() => {
+                    statsModal.classList.add('hidden');
+                }, 300);
+            }
+        }
+
+        statsBtn.addEventListener('click', () => toggleModal(true));
+        closeStatsBtn.addEventListener('click', () => toggleModal(false));
+        statsModal.addEventListener('click', (e) => {
+            if (e.target === statsModal) toggleModal(false);
+        });
+
+        // --- Audio Logic ---
+        function createNoiseBuffer() {
+            if (!audioContext) return;
+            const bufferSize = audioContext.sampleRate * 2.0; 
+            const buffer = audioContext.createBuffer(1, bufferSize, audioContext.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+            noiseBuffer = buffer;
+        }
+
+        function playDrum(type, time) {
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            osc.connect(gain);
+            gain.connect(audioContext.destination);
+
+            let kit = 'acoustic';
+            if (currentPreset === 'trap') kit = 'trap';
+            else if (currentPreset === 'backbeat') kit = 'boombap';
+            else if (currentPreset === 'reggae') kit = 'reggae';
+            
+            // Kick
+            if (type === 'kick') {
+                if (kit === 'trap') {
+                    osc.frequency.setValueAtTime(150, time);
+                    osc.frequency.exponentialRampToValueAtTime(40, time + 0.5); 
+                    gain.gain.setValueAtTime(1.0, time);
+                    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.8); 
+                } else if (kit === 'boombap') {
+                    osc.frequency.setValueAtTime(120, time);
+                    osc.frequency.exponentialRampToValueAtTime(50, time + 0.1); 
+                    gain.gain.setValueAtTime(1.0, time);
+                    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.3);
+                } else if (kit === 'reggae') {
+                    osc.frequency.setValueAtTime(100, time);
+                    osc.frequency.exponentialRampToValueAtTime(60, time + 0.1); 
+                    gain.gain.setValueAtTime(0.9, time);
+                    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.15); 
+                } else {
+                    osc.frequency.setValueAtTime(150, time);
+                    osc.frequency.exponentialRampToValueAtTime(0.01, time + 0.5);
+                    gain.gain.setValueAtTime(1, time);
+                    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.5);
+                }
+                osc.start(time);
+                osc.stop(time + 0.8);
+            } 
+            // Snare
+            else if (type === 'snare') {
+                if (kit === 'trap') {
+                    osc.frequency.setValueAtTime(400, time); 
+                    osc.type = 'triangle';
+                    gain.gain.setValueAtTime(0.5, time);
+                    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.1);
+                } else if (kit === 'boombap') {
+                    osc.frequency.setValueAtTime(180, time); 
+                    gain.gain.setValueAtTime(0.8, time);
+                    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.25);
+                } else if (kit === 'reggae') {
+                    osc.frequency.setValueAtTime(600, time); 
+                    gain.gain.setValueAtTime(0.6, time);
+                    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.15);
+                } else {
+                    osc.frequency.setValueAtTime(250, time);
+                    gain.gain.setValueAtTime(0.7, time);
+                    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.2);
+                }
+                osc.start(time);
+                osc.stop(time + 0.3);
+
+                const noise = audioContext.createBufferSource();
+                noise.buffer = noiseBuffer;
+                const noiseFilter = audioContext.createBiquadFilter();
+                const noiseGain = audioContext.createGain();
+                noise.connect(noiseFilter);
+                noiseFilter.connect(noiseGain);
+                noiseGain.connect(audioContext.destination);
+                
+                if (kit === 'trap') {
+                    noiseFilter.type = "highpass";
+                    noiseFilter.frequency.value = 3000; 
+                    noiseGain.gain.setValueAtTime(0.7, time);
+                    noiseGain.gain.exponentialRampToValueAtTime(0.001, time + 0.1); 
+                } else if (kit === 'boombap') {
+                    noiseFilter.type = "bandpass";
+                    noiseFilter.frequency.value = 1000; 
+                    noiseGain.gain.setValueAtTime(0.6, time);
+                    noiseGain.gain.exponentialRampToValueAtTime(0.001, time + 0.3); 
+                } else if (kit === 'reggae') {
+                    noiseFilter.type = "highpass";
+                    noiseFilter.frequency.value = 2500; 
+                    noiseGain.gain.setValueAtTime(0.5, time);
+                    noiseGain.gain.exponentialRampToValueAtTime(0.001, time + 0.05); 
+                } else {
+                    noiseFilter.type = "highpass";
+                    noiseFilter.frequency.value = 1000;
+                    noiseGain.gain.setValueAtTime(0.8, time);
+                    noiseGain.gain.exponentialRampToValueAtTime(0.001, time + 0.2);
+                }
+                
+                noise.start(time);
+                noise.stop(time + 0.3);
+            } 
+            // Hat
+            else if (type === 'hat') { 
+                const noise = audioContext.createBufferSource();
+                noise.buffer = noiseBuffer;
+                const noiseFilter = audioContext.createBiquadFilter();
+                const noiseGain = audioContext.createGain();
+                noise.connect(noiseFilter);
+                noiseFilter.connect(noiseGain);
+                noiseGain.connect(audioContext.destination);
+                
+                noiseFilter.type = "highpass";
+                
+                if (kit === 'trap') {
+                    noiseFilter.frequency.value = 10000; 
+                    noiseGain.gain.setValueAtTime(0.4, time);
+                    noiseGain.gain.exponentialRampToValueAtTime(0.001, time + 0.04); 
+                } else if (kit === 'boombap') {
+                    noiseFilter.frequency.value = 4000; 
+                    noiseGain.gain.setValueAtTime(0.3, time);
+                    noiseGain.gain.exponentialRampToValueAtTime(0.001, time + 0.08); 
+                } else {
+                    noiseFilter.frequency.value = 8000;
+                    noiseGain.gain.setValueAtTime(0.3, time);
+                    noiseGain.gain.exponentialRampToValueAtTime(0.001, time + 0.05);
+                }
+                
+                noise.start(time);
+                noise.stop(time + 0.1);
+            }
+        }
+
+        // --- Scheduler ---
+        function nextNote() {
+            const secondsPerBeat = 60.0 / bpm;
+            const secondsPerStep = secondsPerBeat / gridStepsPerBeat; 
+            
+            nextNoteTime += secondsPerStep;
+            currentGridStep++;
+            
+            const totalSteps = beatsPerBar * gridStepsPerBeat;
+            if (currentGridStep >= totalSteps) {
+                currentGridStep = 0;
+                currentBar++; 
+            }
+        }
+
+        function scheduleNote(stepIndex, time) {
+            if (stepIndex >= beatAccents.length) return;
+
+            const accentLevel = beatAccents[stepIndex];
+            
+            let playTime = time;
+            if (gridStepsPerBeat !== 3 && stepIndex % 2 !== 0) {
+                const stepDuration = (60.0 / bpm) / gridStepsPerBeat;
+                playTime += (swingAmount / 100) * stepDuration;
+            }
+
+            let isMuted = false;
+            if (isRandomMuteEnabled && Math.random() < randomMuteProbability) {
+                isMuted = true;
+            }
+
+            if (accentLevel !== 0 && !isMuted) {
+                let soundType = 'hat';
+                if (accentLevel === 2) soundType = 'kick';
+                else if (accentLevel === 3) soundType = 'snare';
+                playDrum(soundType, playTime);
+            }
+
+            const timeDiff = playTime - audioContext.currentTime;
+            if (timeDiff >= 0) {
+                setTimeout(() => {
+                    const currentBeat = Math.floor(stepIndex / gridStepsPerBeat) + 1;
+                    barCounterDisplay.textContent = currentBar;
+                    beatCounterDisplay.textContent = currentBeat;
+
+                    highlightTimelineStep(stepIndex);
+                    highlightCurrentStep(stepIndex);
+
+                    if (accentLevel !== 0) {
+                        const isBeat = (stepIndex % gridStepsPerBeat === 0);
+                        let visualLevel = accentLevel;
+                        
+                        if (isMuted) {
+                            visualLevel = 0; 
+                        } else if (!isBeat && accentLevel === 1) {
+                            visualLevel = -1; 
+                        }
+                        
+                        drawVisuals(visualLevel, isBeat);
+                    }
+
+                }, timeDiff * 1000);
+            }
+        }
+
+        function scheduler() {
+            while (nextNoteTime < audioContext.currentTime + scheduleAheadTime) {
+                scheduleNote(currentGridStep, nextNoteTime);
+                nextNote();
+            }
+            timerID = window.setTimeout(scheduler, lookahead);
+        }
+
+        // --- Visual Logic (Timeline) ---
+        function renderTimeline() {
+            timelineContainer.innerHTML = '';
+            for (let b = 0; b < beatsPerBar; b++) {
+                const beatDiv = document.createElement('div');
+                beatDiv.className = 'flex-1 h-full flex gap-0.5 border-r border-slate-700/50 last:border-0 relative py-2 px-0.5';
+                
+                if (b === 1 || b === 3) {
+                    beatDiv.classList.add('beat-container-lock');
+                }
+
+                for (let s = 0; s < gridStepsPerBeat; s++) {
+                    const globalIndex = b * gridStepsPerBeat + s;
+                    const stepDiv = document.createElement('div');
+                    stepDiv.id = `timeline-step-${globalIndex}`;
+                    stepDiv.className = 'timeline-bar-step h-full flex-1 rounded-sm';
+                    
+                    const level = beatAccents[globalIndex];
+                    if (level === 2) stepDiv.classList.add('bg-red-500', 'shadow-[0_0_8px_#f43f5e]'); 
+                    else if (level === 3) stepDiv.classList.add('bg-blue-500', 'shadow-[0_0_8px_#3b82f6]'); 
+                    else if (level === 1) stepDiv.classList.add('bg-amber-400'); 
+                    else stepDiv.classList.add('bg-slate-700'); 
+
+                    beatDiv.appendChild(stepDiv);
+                }
+                timelineContainer.appendChild(beatDiv);
+            }
+        }
+
+        function highlightTimelineStep(index) {
+            const currentEl = document.getElementById(`timeline-step-${index}`);
+            if (currentEl) {
+                currentEl.classList.add('active');
+                setTimeout(() => {
+                    currentEl.classList.remove('active');
+                }, 100); 
+            }
+        }
+
+        // --- Sequencer Logic ---
+        function renderSequencer() {
+            beatGridContainer.innerHTML = '';
+            for (let b = 0; b < beatsPerBar; b++) {
+                const beatGroup = document.createElement('div');
+                beatGroup.className = 'flex gap-0.5 flex-shrink-0'; 
+                for (let s = 0; s < gridStepsPerBeat; s++) {
+                    const globalIndex = b * gridStepsPerBeat + s;
+                    if (globalIndex >= beatAccents.length) break; 
+                    const level = beatAccents[globalIndex];
+                    const step = document.createElement('div');
+                    step.className = `seq-step w-5 h-5 flex items-center justify-center text-[0px] seq-step-${level}`;
+                    step.id = `step-${globalIndex}`;
+                    step.onclick = () => toggleStepAccent(globalIndex);
+                    beatGroup.appendChild(step);
+                }
+                beatGridContainer.appendChild(beatGroup);
+            }
+        }
+
+        function toggleStepAccent(index) {
+            currentPreset = 'custom';
+            updatePresetButtonsUI();
+            let current = beatAccents[index];
+            if (current === 1) beatAccents[index] = 2; 
+            else if (current === 2) beatAccents[index] = 3; 
+            else if (current === 3) beatAccents[index] = 0; 
+            else beatAccents[index] = 1; 
+            
+            renderSequencer(); 
+            renderTimeline(); 
+        }
+
+        function fillPresetArray(type) {
+            const totalSteps = beatsPerBar * gridStepsPerBeat;
+            beatAccents = new Array(totalSteps).fill(1); 
+
+            if (type === 'standard') {
+                for (let i = 0; i < beatsPerBar; i++) beatAccents[i * gridStepsPerBeat] = (i === 0) ? 2 : 1;
+            } else if (type === 'backbeat') {
+                for (let i = 0; i < beatsPerBar; i++) {
+                    if ((i + 1) % 2 !== 0) beatAccents[i * gridStepsPerBeat] = 2; 
+                    else beatAccents[i * gridStepsPerBeat] = 3; 
+                }
+            } else if (type === 'trap') {
+                for (let i = 0; i < beatsPerBar; i++) {
+                    if (i + 1 === 1) beatAccents[i * gridStepsPerBeat] = 2; 
+                    else if (i + 1 === 3) beatAccents[i * gridStepsPerBeat] = 3; 
+                }
+            } else if (type === 'reggae') {
+                for (let i = 0; i < beatsPerBar; i++) {
+                    let offbeatIndex = -1;
+                    if (gridStepsPerBeat === 2) offbeatIndex = i * 2 + 1;
+                    else if (gridStepsPerBeat === 4) offbeatIndex = i * 4 + 2;
+                    else if (gridStepsPerBeat === 3) offbeatIndex = i * 3 + 2;
+                    if (offbeatIndex !== -1 && offbeatIndex < beatAccents.length) beatAccents[offbeatIndex] = 3; 
+                }
+            }
+        }
+
+        function togglePreset(type) {
+            if (currentPreset === type) {
+                currentPreset = 'flat'; 
+            } else {
+                currentPreset = type; 
+                if (type === 'reggae' && gridStepsPerBeat === 1) {
+                    gridStepsPerBeat = 2; subdivision = 2;
+                    subBtns.forEach(btn => btn.classList.toggle('active', parseInt(btn.dataset.val) === 2));
+                }
+            }
+            fillPresetArray(currentPreset);
+            renderSequencer();
+            renderTimeline(); 
+            updatePresetButtonsUI();
+        }
+
+        function updatePresetButtonsUI() {
+            document.querySelectorAll('.preset-btn').forEach(btn => {
+                btn.classList.remove('active-amber', 'active-preset');
+                // Remove specific style classes if any
+                btn.removeAttribute('data-active');
+            });
+            if (currentPreset !== 'flat' && currentPreset !== 'custom') {
+                const activeBtn = document.querySelector(`.preset-btn[data-type="${currentPreset}"]`);
+                if (activeBtn) {
+                    if (currentPreset === 'standard') activeBtn.classList.add('active-amber');
+                    else activeBtn.classList.add('active-preset');
+                }
+            }
+        }
+
+        function highlightCurrentStep(index) {
+            const prevIndex = (index - 1 + beatAccents.length) % beatAccents.length;
+            const prevStep = document.getElementById(`step-${prevIndex}`);
+            if (prevStep) prevStep.classList.remove('playing');
+            const currentStepEl = document.getElementById(`step-${index}`);
+            if (currentStepEl) currentStepEl.classList.add('playing');
+        }
+
+        function drawVisuals(level, isBeat) {
+            // Not used for main timeline, but kept for compatibility
+        }
+
+        // --- Controls ---
+        function startMetronome() {
+            if (audioContext == null) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                createNoiseBuffer(); 
+            }
+            audioContext.resume();
+            isPlaying = true;
+            currentGridStep = 0;
+            currentBar = 1;
+            nextNoteTime = audioContext.currentTime + 0.1;
+            
+            startSession(); // Start Tracking Session
+            scheduler();
+
+            playBtn.innerHTML = `<svg class="w-6 h-6 fill-current" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg> <span id="play-text">STOP 停止</span>`;
+            playBtn.classList.remove('bg-amber-500', 'shadow-amber-500/30');
+            playBtn.classList.add('bg-rose-500', 'shadow-rose-500/30');
+        }
+
+        function stopMetronome() {
+            isPlaying = false;
+            window.clearTimeout(timerID);
+            endSession(); // End Tracking & Save
+
+            document.querySelectorAll('.seq-step').forEach(el => el.classList.remove('playing'));
+            playBtn.innerHTML = `<svg class="w-6 h-6 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> <span id="play-text">START 開始</span>`;
+            playBtn.classList.add('bg-amber-500', 'shadow-amber-500/30');
+            playBtn.classList.remove('bg-rose-500', 'shadow-rose-500/30');
+        }
+
+        playBtn.addEventListener('click', () => isPlaying ? stopMetronome() : startMetronome());
+
+        bpmSlider.addEventListener('input', (e) => {
+            bpm = parseInt(e.target.value);
+            bpmDisplay.textContent = bpm;
+        });
+        
+        swingSlider.addEventListener('input', (e) => {
+            swingAmount = parseInt(e.target.value);
+            swingDisplay.textContent = swingAmount + "%";
+        });
+
+        randomMuteToggle.addEventListener('change', (e) => {
+            isRandomMuteEnabled = e.target.checked;
+        });
+
+        function changeBpm(amount) {
+            bpm += amount;
+            if (bpm < 30) bpm = 30; if (bpm > 250) bpm = 250;
+            bpmDisplay.textContent = bpm;
+            bpmSlider.value = bpm;
+        }
+
+        function changeBeatsPerBar(amount) {
+            const oldPreset = currentPreset;
+            currentPreset = 'custom';
+            updatePresetButtonsUI();
+            const oldBeats = beatsPerBar;
+            beatsPerBar += amount;
+            if (beatsPerBar < 1) beatsPerBar = 1; if (beatsPerBar > 12) beatsPerBar = 12;
+            beatsDisplay.textContent = beatsPerBar;
+            
+            if (oldPreset !== 'custom' && oldPreset !== 'flat') {
+                currentPreset = oldPreset;
+                fillPresetArray(currentPreset);
+                updatePresetButtonsUI();
+            } else {
+                initAccents();
+                currentPreset = 'flat';
+                updatePresetButtonsUI();
+            }
+            renderSequencer();
+            renderTimeline();
+        }
+
+        subBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                subBtns.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                const newSub = parseInt(btn.dataset.val);
+                subdivision = newSub;
+                let newGridSteps = 4;
+                if (newSub === 1) newGridSteps = 1;
+                else if (newSub === 2) newGridSteps = 2;
+                else if (newSub === 4) newGridSteps = 4;
+                else if (newSub === 3) newGridSteps = 3;
+
+                if (newGridSteps !== gridStepsPerBeat) {
+                    gridStepsPerBeat = newGridSteps;
+                    if (currentPreset !== 'custom' && currentPreset !== 'flat') {
+                        fillPresetArray(currentPreset);
+                    } else {
+                        initAccents();
+                        if (currentPreset === 'custom') {
+                            currentPreset = 'flat';
+                            updatePresetButtonsUI();
+                        }
+                    }
+                    renderSequencer();
+                    renderTimeline(); 
+                }
+            });
+        });
+    </script>
+</body>
+</html>
